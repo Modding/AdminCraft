@@ -851,10 +851,35 @@ fn embedded_window_that_frees_itself_is_noticed() {
     let inside = child_style(framed);
     assert!(!embedding_broken(inside, true), "taken in: nothing to repair");
     assert!(embedding_broken(inside, false), "it left our window");
-    assert!(embedding_broken(framed, true), "it put its frame back");
+    assert!(embedding_broken(framed, true), "a window of its own again");
     assert!(embedding_broken(inside & !0x4000_0000, true), "it is no child any more");
+    assert!(embedding_broken(inside | 0x8000_0000, true), "it became a pop-up");
     // a single border line is no reason to take it in again (that would flicker every frame)
     assert!(!embedding_broken(inside | 0x0080_0000, true));
+    // PuTTY as our child puts its title bar and sizing border back after every move; taking it
+    // in again hid and showed it every second and gave the keyboard to AdminCraft
+    let putty_inside: isize = 0x54E4_0000;
+    assert!(!embedding_broken(putty_inside, true), "a frame alone: still in its tab");
+}
+
+#[test]
+fn frame_of_an_embedded_window_lies_outside_the_tab() {
+    use crate::embed::{Frame, PxRect};
+    // PuTTY 0.85 at 100 %: the client area starts 8 px right and 31 px down (title bar)
+    let frame = Frame::around(8, 31);
+    assert_eq!(frame, Frame { left: 8, top: 31, right: 8, bottom: 8 });
+    let tab = PxRect { x: 20, y: 20, w: 900, h: 600 };
+    assert_eq!(frame.outer(tab), PxRect { x: 12, y: -11, w: 916, h: 639 });
+    // what stays visible, in the window's own coordinates: exactly the tab
+    assert_eq!(frame.visible(tab), Some(PxRect { x: 8, y: 31, w: 900, h: 600 }));
+    // a borderless window is placed at the tab and not clipped
+    assert_eq!(Frame::around(0, 0).outer(tab), tab);
+    assert_eq!(Frame::around(0, 0).visible(tab), None);
+    // nonsense from a window that is just going away counts as no frame
+    assert_eq!(Frame::around(-5, 31), Frame::default());
+    assert_eq!(Frame::around(8, 100_000), Frame::default());
+    let far = PxRect { x: i32::MIN, y: i32::MIN, w: i32::MAX, h: i32::MAX };
+    let _ = frame.outer(far);
 }
 
 #[test]
