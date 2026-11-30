@@ -182,6 +182,8 @@ mod imp {
         visible: bool,
         had_focus: bool,
         last: PxRect,
+        /// A window region cuts the window's own frame off (see `super::Frame`).
+        clipped: bool,
         original_style: isize,
         /// Our window the program's window was put into.
         parent: HWND,
@@ -278,6 +280,7 @@ mod imp {
                 visible: false,
                 had_focus: false,
                 last: PxRect::default(),
+                clipped: false,
                 original_style: 0,
                 parent: std::ptr::null_mut(),
             }
@@ -303,6 +306,53 @@ mod imp {
             self.parent = parent;
             // where it is now doesn't count: the next place() moves it
             self.last = PxRect::default();
+        }
+
+        /// The frame the window shows around its content right now (zero for a borderless one).
+        fn frame(&self) -> super::Frame {
+            // SAFETY: reading the rectangle and client origin of a window handle into local
+            // values; a handle that is gone makes the calls fail, which gives no frame.
+            unsafe {
+                let mut win: RECT = std::mem::zeroed();
+                let mut origin = POINT { x: 0, y: 0 };
+                if GetWindowRect(self.hwnd, &mut win) == 0 || ClientToScreen(self.hwnd, &mut origin) == 0 {
+                    return super::Frame::default();
+                }
+                super::Frame::around(origin.x - win.left, origin.y - win.top)
+            }
+        }
+
+        /// Cuts the frame off with a window region, so only the content shows in the tab, or
+        /// removes the region again for a window without a frame. Windows replaces the region
+        /// when the window is resized, so this runs on every `place`.
+        fn clip(&mut self, frame: super::Frame, tab: PxRect) {
+            // SAFETY: region calls on a window handle. A region handed to SetWindowRgn belongs to
+            // the system once the call succeeds; one it refused is deleted here.
+            unsafe {
+                match frame.visible(tab) {
+                    Some(v) => {
+                        let mut have: RECT = std::mem::zeroed();
+                        let kind = GetWindowRgnBox(self.hwnd, &mut have);
+                        let same = kind == SIMPLEREGION
+                            && (have.left, have.top, have.right, have.bottom) == (v.x, v.y, v.x.saturating_add(v.w), v.y.saturating_add(v.h));
+                        if !same {
+                            let rgn = CreateRectRgn(v.x, v.y, v.x.saturating_add(v.w), v.y.saturating_add(v.h));
+                            if !rgn.is_null() {
+                                if SetWindowRgn(self.hwnd, rgn, 1) == 0 {
+                                    DeleteObject(rgn);
+                                } else {
+                                    self.clipped = true;
+                                }
+                            }
+                        }
+                    }
+                    None if self.clipped => {
+                        SetWindowRgn(self.hwnd, std::ptr::null_mut(), 1);
+                        self.clipped = false;
+                    }
+                    None => {}
+                }
+            }
         }
 
         /// Remote Desktop (mstsc) sometimes frees its window again after being hidden and shown:
@@ -373,18 +423,32 @@ mod imp {
                         let mut pts = [POINT { x: cur.left, y: cur.top }, POINT { x: cur.right, y: cur.bottom }];
                         MapWindowPoints(std::ptr::null_mut(), GetParent(self.hwnd), pts.as_mut_ptr(), 2);
                         let actual = PxRect { x: pts[0].x, y: pts[0].y, w: pts[1].x - pts[0].x, h: pts[1].y - pts[0].y };
-                        if r != self.last || !self.visible || actual != r {
-                            SetWindowPos(
-                                self.hwnd,
-                                std::ptr::null_mut(),
-                                r.x,
-                                r.y,
-                                r.w,
-                                r.h,
-                                SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                            );
+                        // a window that keeps a frame (PuTTY) goes larger by it; the frame lies
+                        // outside the tab and is cut off below
+                        let mut frame = self.frame();
+                        if r != self.last || !self.visible || actual != frame.outer(r) {
+                            // the window may put its frame back while being placed: then once
+                            // more, with the frame outside the tab
+                            for _ in 0..2 {
+                                let o = frame.outer(r);
+                                SetWindowPos(
+                                    self.hwnd,
+                                    std::ptr::null_mut(),
+                                    o.x,
+                                    o.y,
+                                    o.w,
+                                    o.h,
+                                    SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                                );
+                                let now = self.frame();
+                                if now == frame {
+                                    break;
+                                }
+                                frame = now;
+                            }
                             self.last = r;
                         }
+                        self.clip(frame, r);
                         if !self.visible {
                             ShowWindow(self.hwnd, SW_SHOW);
                             self.visible = true;
@@ -451,6 +515,11 @@ mod imp {
                 return;
             }
             unsafe {
+                // its own window shows its whole frame again
+                if self.clipped {
+                    SetWindowRgn(self.hwnd, std::ptr::null_mut(), 1);
+                    self.clipped = false;
+                }
                 SetParent(self.hwnd, std::ptr::null_mut());
                 SetWindowLongPtrW(self.hwnd, GWL_STYLE, self.original_style | WS_VISIBLE as isize);
                 SetWindowPos(self.hwnd, HWND_TOP, 80, 80, self.last.w.max(800), self.last.h.max(600), SWP_FRAMECHANGED | SWP_SHOWWINDOW);
@@ -551,11 +620,58 @@ pub fn child_style(style: isize) -> isize {
     (style & !(WS_CAPTION | WS_THICKFRAME | WS_POPUP | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)) | WS_CHILD
 }
 
-/// Whether a window put into a tab freed itself again: it left our window, or put its frame
-/// back (a whole title bar, a sizing border, or the pop-up style).
+/// Largest frame side taken as real; more is a window that is just going away.
+#[cfg_attr(not(windows), allow(dead_code))]
+const MAX_FRAME: i32 = 256;
+
+/// The frame a window keeps around its content while it sits in a tab, in pixels on each side.
+/// PuTTY puts its title bar and sizing border back after every move and every attempt to take
+/// them away, so the window is placed larger by its frame and the frame is cut off
+/// (`SetWindowRgn`): only the content shows in the tab.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Frame {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+// only the Windows embedding uses it; elsewhere the tests keep it honest
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Frame {
+    /// From where the content (client area) starts inside the window. A window's border is as
+    /// wide on the right and at the bottom as on the left; the top adds the title bar. A
+    /// scroll bar lies inside the border and stays visible.
+    pub fn around(left: i32, top: i32) -> Frame {
+        let ok = |v: i32| (0..=MAX_FRAME).contains(&v);
+        if ok(left) && ok(top) { Frame { left, top, right: left, bottom: left } } else { Frame::default() }
+    }
+
+    /// Where the window goes so that its content covers `tab` exactly.
+    pub fn outer(self, tab: PxRect) -> PxRect {
+        PxRect {
+            x: tab.x.saturating_sub(self.left),
+            y: tab.y.saturating_sub(self.top),
+            w: tab.w.saturating_add(self.left).saturating_add(self.right),
+            h: tab.h.saturating_add(self.top).saturating_add(self.bottom),
+        }
+    }
+
+    /// The part of the window left visible, in the window's own coordinates; None for a
+    /// window without a frame, which is not clipped.
+    pub fn visible(self, tab: PxRect) -> Option<PxRect> {
+        (self != Frame::default()).then_some(PxRect { x: self.left, y: self.top, w: tab.w, h: tab.h })
+    }
+}
+
+/// Whether a window put into a tab freed itself again: it left our window, is no child window
+/// any more, or became a pop-up. A frame alone doesn't count: PuTTY puts its frame back after
+/// every move while staying our child, and taking it in again (`SetParent`) hid and showed it
+/// every second and gave the keyboard to AdminCraft. The frame is cut off instead (`Frame`).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn embedding_broken(style: isize, still_our_child: bool) -> bool {
-    !still_our_child || style & WS_CHILD == 0 || style & WS_CAPTION == WS_CAPTION || style & (WS_THICKFRAME | WS_POPUP) != 0
+    !still_our_child || style & WS_CHILD == 0 || style & WS_POPUP != 0
 }
 
 // only the Windows embedding uses it; elsewhere the tests keep it honest
