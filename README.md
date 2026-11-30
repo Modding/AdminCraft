@@ -60,6 +60,7 @@
 - **Window in a tab (Windows):** Remote Desktop (mstsc, automatic login), PuTTY, VNC viewers and web
   interfaces are embedded into the tab; a click gives them the keyboard. Web interfaces open in Edge,
   Chrome or **your own browser** (Brave, Vivaldi, Firefox …) with its own profile per connection.
+  PuTTYNG, a PuTTY made for embedding, puts itself into the tab: no frame, no flicker.
 - **Jump hosts:** log in to a jump host and continue there with `ssh user@target` (the key can live
   on the jump host), or tunnel with `ssh -J`; works in the terminal tab, with PuTTY and in an own window.
 - **SSH tunnels** (port forwarding) per connection, started by hand or together with the connection.
