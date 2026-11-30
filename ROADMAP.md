@@ -348,6 +348,13 @@ first, run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warni
     right-click menu even without PuTTY, and the system check showed every program it didn't find
     as *missing* in orange. Now the menu item appears only when PuTTY is found, those programs show
     as *not installed (optional)* (`programs::is_optional`), and the guide says so.
+15. **PuTTY in a tab flickers and loses the keyboard.** About once a second the embedded PuTTY
+    window vanishes for a moment, and what is typed then goes to AdminCraft instead of PuTTY.
+    Seen live with PuTTY 0.62 (raw connection to a local port, window events logged): PuTTY puts
+    its title bar and sizing border back by itself after every move or resize, while staying our
+    child window. `Embedded::keep_inside` (`src/embed.rs`) counts that as a window that freed
+    itself and takes it in again with `SetParent`, which hides and shows it; hiding the focused
+    window gives the keyboard to AdminCraft. 191 hide/show pairs in 25 seconds.
 
 Done and to be tried against real servers: the Remote Desktop login through the Credential
 Manager (`src/wincred.rs`) — log in to a real host with *Pass the login automatically* and check
