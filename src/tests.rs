@@ -868,11 +868,12 @@ fn puttyng_gets_our_window_as_parent() {
     use crate::launch::hwndparent_args;
     use std::path::Path;
     // told by the internal name of its version information, or by the file name
-    assert!(is_puttyng(Some("PuTTYNG"), Path::new(r"C:\x\renamed.exe")));
-    assert!(is_puttyng(None, Path::new(r"C:\Tools\PuTTYNG.exe")));
-    assert!(is_puttyng(None, Path::new(r"C:\Tools\puttyng.EXE")));
-    assert!(!is_puttyng(Some("PuTTY"), Path::new(r"C:\Tools\putty.exe")));
-    assert!(!is_puttyng(None, Path::new(r"C:\Tools\putty.exe")));
+    // (paths with `/`, which every system reads as a separator)
+    assert!(is_puttyng(Some("PuTTYNG"), Path::new("tools/renamed.exe")));
+    assert!(is_puttyng(None, Path::new("tools/PuTTYNG.exe")));
+    assert!(is_puttyng(None, Path::new("puttyng.EXE")));
+    assert!(!is_puttyng(Some("PuTTY"), Path::new("tools/putty.exe")));
+    assert!(!is_puttyng(None, Path::new("putty.exe")));
     // only a PuTTYNG that is to go into a tab, and only with our window known
     assert_eq!(hwndparent_args(true, true, Some(0x1234)), vec!["-hwndparent".to_string(), "4660".to_string()]);
     assert!(hwndparent_args(false, true, Some(0x1234)).is_empty(), "plain PuTTY doesn't know the option");
