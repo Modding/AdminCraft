@@ -23,6 +23,59 @@ mod imp {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_RETURN};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+    /// Version information larger than this belongs to no PuTTY (it has a few KB).
+    const MAX_VERSION_INFO: u32 = 1 << 20;
+
+    /// Whether `exe` is a PuTTYNG (see `super::is_puttyng`), from the internal name in its
+    /// version information.
+    pub fn puts_itself_in(exe: &std::path::Path) -> bool {
+        super::is_puttyng(internal_name(exe).as_deref(), exe)
+    }
+
+    /// The internal name in a program's version information.
+    fn internal_name(exe: &std::path::Path) -> Option<String> {
+        use std::ffi::{OsStr, c_void};
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+        let wide = |s: &OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
+        let file = wide(exe.as_os_str());
+        let mut ignored = 0u32;
+        // SAFETY: a NUL-terminated file name and a local out value.
+        let len = unsafe { GetFileVersionInfoSizeW(file.as_ptr(), &mut ignored) };
+        if len == 0 || len > MAX_VERSION_INFO {
+            return None;
+        }
+        let mut data = vec![0u8; len as usize];
+        // SAFETY: the buffer is `len` bytes long, as the call is told.
+        if unsafe { GetFileVersionInfoW(file.as_ptr(), 0, len, data.as_mut_ptr().cast()) } == 0 {
+            return None;
+        }
+        // An entry of the version information as a range of `data`: VerQueryValueW points into
+        // the buffer it is given; anything outside it is refused.
+        let query = |key: &str, unit: usize| -> Option<std::ops::Range<usize>> {
+            let key = wide(OsStr::new(key));
+            let mut ptr: *mut c_void = std::ptr::null_mut();
+            let mut n = 0u32;
+            // SAFETY: `data` holds the version information read above; the key is NUL-terminated
+            // and the two out values are locals.
+            if unsafe { VerQueryValueW(data.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut n) } == 0 || ptr.is_null() {
+                return None;
+            }
+            let start = (ptr as usize).checked_sub(data.as_ptr() as usize)?;
+            let end = start.checked_add((n as usize).checked_mul(unit)?)?;
+            (end <= data.len()).then_some(start..end)
+        };
+        // the strings are stored per language and code page
+        let pairs = query(r"\VarFileInfo\Translation", 1)?;
+        let pairs: Vec<(u16, u16)> =
+            data[pairs].as_chunks::<4>().0.iter().take(16).map(|&[a, b, c, d]| (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]))).collect();
+        pairs.into_iter().find_map(|(lang, cp)| {
+            let text = query(&format!(r"\StringFileInfo\{lang:04x}{cp:04x}\InternalName"), 2)?;
+            let units: Vec<u16> = data[text].as_chunks::<2>().0.iter().map(|&[a, b]| u16::from_le_bytes([a, b])).take_while(|&u| u != 0).collect();
+            Some(String::from_utf16_lossy(&units))
+        })
+    }
+
     /// The embedded window shown in the active tab (0 = none).
     static ACTIVE: AtomicIsize = AtomicIsize::new(0);
     static OLD_PROC: AtomicIsize = AtomicIsize::new(0);
@@ -34,6 +87,31 @@ mod imp {
 
     fn is_inside(win: HWND, parent: HWND) -> bool {
         !win.is_null() && (win == parent || unsafe { IsChild(parent, win) } != 0)
+    }
+
+    /// Whether `h` is a window that put itself into ours without the child style (PuTTYNG):
+    /// it takes the keyboard by being activated, not through SetFocus.
+    fn activates_itself(h: HWND) -> bool {
+        // SAFETY: reading the style of a window handle.
+        unsafe { GetWindowLongPtrW(h, GWL_STYLE) & WS_CHILD as isize == 0 }
+    }
+
+    /// Whether the embedded window `h` has the keyboard.
+    fn has_keyboard(h: HWND) -> bool {
+        // SAFETY: reading the focus and the foreground window.
+        unsafe { is_inside(GetFocus(), h) || (activates_itself(h) && GetForegroundWindow() == h) }
+    }
+
+    /// Gives the keyboard to the embedded window `h`.
+    fn keyboard_to(h: HWND) {
+        // SAFETY: focus calls on a window handle; one that is gone makes them fail.
+        unsafe {
+            if activates_itself(h) {
+                SetForegroundWindow(h);
+            } else {
+                SetFocus(h);
+            }
+        }
     }
 
     /// Our window's message handler in front of winit's: a click into an embedded window
@@ -48,8 +126,8 @@ mod imp {
                     if ev == WM_LBUTTONDOWN || ev == WM_RBUTTONDOWN || ev == WM_MBUTTONDOWN {
                         let pt = POINT { x: (lp & 0xFFFF) as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
                         let child = ChildWindowFromPointEx(h, pt, CWP_SKIPINVISIBLE);
-                        if child == active && !is_inside(GetFocus(), active) {
-                            SetFocus(active);
+                        if child == active && !has_keyboard(active) {
+                            keyboard_to(active);
                         }
                     }
                 }
@@ -60,7 +138,7 @@ mod imp {
                 }
                 WM_ACTIVATE if !active.is_null() && (wp & 0xFFFF) as u32 == WA_ACTIVE => {
                     let r = CallWindowProcW(old, h, msg, wp, lp);
-                    SetFocus(active);
+                    keyboard_to(active);
                     return r;
                 }
                 _ => {}
@@ -184,6 +262,9 @@ mod imp {
         last: PxRect,
         /// A window region cuts the window's own frame off (see `super::Frame`).
         clipped: bool,
+        /// The program put its window into ours by itself (PuTTYNG with `-hwndparent`): its
+        /// style is left as it is, without `WS_CHILD`, as its own focus handling needs it.
+        self_placed: bool,
         original_style: isize,
         /// Our window the program's window was put into.
         parent: HWND,
@@ -281,6 +362,7 @@ mod imp {
                 had_focus: false,
                 last: PxRect::default(),
                 clipped: false,
+                self_placed: false,
                 original_style: 0,
                 parent: std::ptr::null_mut(),
             }
@@ -362,6 +444,17 @@ mod imp {
             if self.parent.is_null() {
                 return;
             }
+            if self.self_placed {
+                // no child style to check: only whether it still lies in our window
+                // SAFETY: reading and setting the parent of a window handle.
+                unsafe {
+                    if GetAncestor(self.hwnd, GA_PARENT) != self.parent {
+                        SetParent(self.hwnd, self.parent);
+                        self.last = PxRect::default();
+                    }
+                }
+                return;
+            }
             // SAFETY: reading the style and parent of a window handle.
             let (style, parent) = unsafe { (GetWindowLongPtrW(self.hwnd, GWL_STYLE), GetParent(self.hwnd)) };
             if super::embedding_broken(style, parent == self.parent) {
@@ -387,12 +480,34 @@ mod imp {
             if self.attached {
                 return true;
             }
-            let mut s = Search { pids: process_tree(self.pid), hints: self.class_hint, best: std::ptr::null_mut(), best_score: 0 };
+            let pids = process_tree(self.pid);
+            // only the hinted class counts when a hint is given (mstsc first shows other windows)
+            let found = |s: &Search| !s.best.is_null() && (self.class_hint.is_empty() || s.best_score >= (1 << 40));
+            // a program that puts its window into ours by itself (PuTTYNG with -hwndparent)
+            let mut own = Search { pids: pids.clone(), hints: self.class_hint, best: std::ptr::null_mut(), best_score: 0 };
+            // SAFETY: the callback gets a pointer to `own`, which outlives the call.
+            unsafe {
+                EnumChildWindows(parent as HWND, Some(enum_cb), &mut own as *mut Search as LPARAM);
+            }
+            if found(&own) {
+                self.hwnd = own.best;
+                self.parent = parent as HWND;
+                self.self_placed = true;
+                self.attached = true;
+                self.last = PxRect::default();
+                // SAFETY: our window must not paint over the program's window.
+                unsafe {
+                    let ps = GetWindowLongPtrW(self.parent, GWL_STYLE);
+                    SetWindowLongPtrW(self.parent, GWL_STYLE, ps | WS_CLIPCHILDREN as isize);
+                }
+                self.visible = true;
+                return true;
+            }
+            let mut s = Search { pids, hints: self.class_hint, best: std::ptr::null_mut(), best_score: 0 };
             unsafe {
                 EnumWindows(Some(enum_cb), &mut s as *mut Search as LPARAM);
             }
-            // only the hinted class counts when a hint is given (mstsc first shows other windows)
-            if s.best.is_null() || (!self.class_hint.is_empty() && s.best_score < (1 << 40)) {
+            if !found(&s) {
                 return false;
             }
             let h = s.best;
@@ -421,7 +536,7 @@ mod imp {
                         let mut cur: RECT = std::mem::zeroed();
                         GetWindowRect(self.hwnd, &mut cur);
                         let mut pts = [POINT { x: cur.left, y: cur.top }, POINT { x: cur.right, y: cur.bottom }];
-                        MapWindowPoints(std::ptr::null_mut(), GetParent(self.hwnd), pts.as_mut_ptr(), 2);
+                        MapWindowPoints(std::ptr::null_mut(), self.parent, pts.as_mut_ptr(), 2);
                         let actual = PxRect { x: pts[0].x, y: pts[0].y, w: pts[1].x - pts[0].x, h: pts[1].y - pts[0].y };
                         // a window that keeps a frame (PuTTY) goes larger by it; the frame lies
                         // outside the tab and is cut off below
@@ -454,14 +569,14 @@ mod imp {
                             self.visible = true;
                             // it had the keyboard before a menu covered it: give it back
                             if self.had_focus {
-                                SetFocus(self.hwnd);
+                                keyboard_to(self.hwnd);
                                 self.had_focus = false;
                             }
                         }
                     }
                     _ => {
                         if self.visible {
-                            self.had_focus = is_inside(GetFocus(), self.hwnd);
+                            self.had_focus = has_keyboard(self.hwnd);
                             ShowWindow(self.hwnd, SW_HIDE);
                             self.visible = false;
                         }
@@ -472,10 +587,15 @@ mod imp {
 
         pub fn focus(&self) {
             if self.attached() {
-                unsafe {
-                    SetFocus(self.hwnd);
-                }
+                keyboard_to(self.hwnd);
             }
+        }
+
+        /// Whether *As own window* can give the window back. A program that put itself into our
+        /// window (PuTTYNG) still takes itself for embedded and would be a window without a
+        /// frame.
+        pub fn can_detach(&self) -> bool {
+            !self.self_placed
         }
 
         /// The window class of the embedded window ("PuTTY", "TscShellContainerClass" …).
@@ -547,6 +667,10 @@ mod imp {
 
     pub fn set_active(_h: isize) {}
     pub fn install_focus_hook(_parent: isize) {}
+    /// PuTTYNG exists for Windows only, and nothing goes into a tab elsewhere.
+    pub fn puts_itself_in(_exe: &std::path::Path) -> bool {
+        false
+    }
     pub fn capture(_parent: isize, _r: PxRect) -> Option<(usize, usize, Vec<u8>)> {
         None
     }
@@ -572,6 +696,9 @@ mod imp {
         }
         pub fn place(&mut self, _rect: Option<PxRect>) {}
         pub fn focus(&self) {}
+        pub fn can_detach(&self) -> bool {
+            false
+        }
         pub fn class(&self) -> String {
             String::new()
         }
@@ -583,10 +710,23 @@ mod imp {
     }
 }
 
-pub use imp::{Embedded, capture, capture_window, install_focus_hook, set_active};
+pub use imp::{Embedded, capture, capture_window, install_focus_hook, puts_itself_in, set_active};
 
 /// Can this system put other programs' windows into tabs?
 pub const SUPPORTED: bool = cfg!(windows);
+
+/// Where to get PuTTYNG: shown next to PuTTY in the system check and the settings. Nothing of
+/// it is shipped with AdminCraft, and AdminCraft downloads nothing by itself.
+pub const PUTTYNG_RELEASES: &str = "https://github.com/mRemoteNG/PuTTYNG/releases";
+
+/// PuTTYNG is PuTTY with patches for embedding: with `-hwndparent <window>` it creates its
+/// window inside that window, without frame, and never puts a frame back. Told by the internal
+/// name of its version information (a renamed file is still recognised), else by the file name.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_puttyng(internal_name: Option<&str>, exe: &std::path::Path) -> bool {
+    let named = |s: &str| s.trim().eq_ignore_ascii_case("PuTTYNG");
+    internal_name.is_some_and(named) || exe.file_stem().and_then(|s| s.to_str()).is_some_and(named)
+}
 
 /// Largest width or height of a picture taken of our window.
 const MAX_SIDE: i32 = 16_384;
@@ -694,10 +834,11 @@ pub fn descendants(root: u32, pairs: &[(u32, u32)]) -> Vec<u32> {
     tree
 }
 
-/// Our window handle as a number (Windows HWND), when there is one.
-pub fn parent_handle(frame: &eframe::Frame) -> Option<isize> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let h = frame.window_handle().ok()?;
+/// Our window handle as a number (Windows HWND), when there is one: from the running frame, or
+/// already at the start (`eframe::CreationContext`), so connections opened then know it.
+pub fn parent_handle(window: &impl raw_window_handle::HasWindowHandle) -> Option<isize> {
+    use raw_window_handle::RawWindowHandle;
+    let h = window.window_handle().ok()?;
     match h.as_raw() {
         RawWindowHandle::Win32(w) => Some(w.hwnd.get()),
         _ => None,

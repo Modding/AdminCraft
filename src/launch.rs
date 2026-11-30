@@ -213,6 +213,25 @@ fn spawn(program: &PathBuf, args: &[String]) -> Result<Child, String> {
     Command::new(program).args(args).spawn().map_err(|e| tf("{0} could not be started: {1}", &[&(program.display()), &e]))
 }
 
+/// Starts PuTTY. A PuTTYNG that is to go into a tab first gets our window as parent and puts
+/// itself in (`embed::Embedded::try_attach` finds it among our child windows); plain PuTTY shows
+/// its own window and is taken in afterwards.
+fn spawn_putty(putty: &PathBuf, settings: &Settings, parent: Option<isize>, args: &[String]) -> Result<Child, String> {
+    let ng = settings.embed_windows && parent.is_some() && crate::embed::puts_itself_in(putty);
+    let mut all = hwndparent_args(ng, settings.embed_windows, parent);
+    all.extend(args.iter().cloned());
+    spawn(putty, &all)
+}
+
+/// `-hwndparent <our window>` for a PuTTYNG going into a tab; nothing otherwise (plain PuTTY
+/// doesn't know the option).
+pub fn hwndparent_args(puttyng: bool, into_tab: bool, parent: Option<isize>) -> Vec<String> {
+    match parent {
+        Some(h) if puttyng && into_tab => vec!["-hwndparent".into(), h.to_string()],
+        _ => Vec::new(),
+    }
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     let r = if cfg!(windows) {
         hidden(Command::new("rundll32").args(["url.dll,FileProtocolHandler", url])).spawn()
@@ -288,7 +307,7 @@ fn pw_rules(e: &Entry, c: &Creds, jumps: &[JumpHop]) -> Vec<PwRule> {
     v
 }
 
-pub fn launch(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop], tab_px: (u32, u32)) -> Result<Launch, String> {
+pub fn launch(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop], tab_px: (u32, u32), parent: Option<isize>) -> Result<Launch, String> {
     if e.protocol.needs_host() && e.host.trim().is_empty() {
         return Err(tr("No host entered.").into());
     }
@@ -328,7 +347,7 @@ pub fn launch(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop], tab_
     let extra = split_words(&e.extra_args);
     match e.protocol {
         Protocol::Ssh => match ssh_client_for(e, settings) {
-            SshClient::Putty => launch_putty(e, c, settings, jumps),
+            SshClient::Putty => launch_putty(e, c, settings, jumps, parent),
             SshClient::External => launch_ssh_external(e, c, settings, jumps),
             _ => launch_ssh_builtin(e, c, settings, jumps, &extra),
         },
@@ -425,7 +444,7 @@ pub fn launch(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop], tab_
         }
         Protocol::Rdp => launch_rdp(e, c, settings, tab_px),
         Protocol::Vnc => launch_vnc(e, c, settings),
-        Protocol::Serial | Protocol::Raw | Protocol::Rlogin => launch_line(e, c, settings, &extra),
+        Protocol::Serial | Protocol::Raw | Protocol::Rlogin => launch_line(e, c, settings, &extra, parent),
     }
 }
 
@@ -472,7 +491,7 @@ pub fn powershell_session(e: &Entry, c: &Creds, over_ssh: bool) -> (String, Vec<
 
 /// Serial console, raw TCP and rlogin: PuTTY in the tab, else plink in a terminal tab, else
 /// the usual Linux/macOS programs (picocom, screen, nc, rlogin).
-fn launch_line(e: &Entry, c: &Creds, settings: &Settings, extra: &[String]) -> Result<Launch, String> {
+fn launch_line(e: &Entry, c: &Creds, settings: &Settings, extra: &[String], parent: Option<isize>) -> Result<Launch, String> {
     let host = e.host.trim().to_string();
     let baud = if e.baud == 0 { 9600 } else { e.baud };
     let mut args: Vec<String> = match e.protocol {
@@ -490,7 +509,7 @@ fn launch_line(e: &Entry, c: &Creds, settings: &Settings, extra: &[String]) -> R
     };
     args.extend(extra.iter().cloned());
     if let Some(putty) = programs::find("putty", settings) {
-        let child = spawn(&putty, &args)?;
+        let child = spawn_putty(&putty, settings, parent, &args)?;
         let embed: Option<&'static [&'static str]> = if settings.embed_windows { Some(&["PuTTY"]) } else { None };
         return Ok(Launch::Process { child, label: tf("PuTTY: {0}", &[&host]), embed });
     }
@@ -668,7 +687,7 @@ fn launch_ssh_external(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpH
     Ok(Launch::Done(tf("OpenSSH in own window ({0}): {1}", &[&how, &(user_host(&c.user, &e.host))])))
 }
 
-fn launch_putty(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop]) -> Result<Launch, String> {
+fn launch_putty(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop], parent: Option<isize>) -> Result<Launch, String> {
     let putty = programs::find("putty", settings).ok_or_else(|| {
         tf("PuTTY not found. Put putty.exe into the programs folder ({0}) or enter its path in the settings.", &[&(programs::tools_dir().display())])
     })?;
@@ -703,7 +722,7 @@ fn launch_putty(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop]) ->
         args.push(file.path().display().to_string());
         secrets.push(file);
         args.push(first.host.trim().into());
-        let child = spawn(&putty, &args)?;
+        let child = spawn_putty(&putty, settings, parent, &args)?;
         crate::secretfile::keep_while_running(child.id(), secrets);
         let embed: Option<&'static [&'static str]> = if settings.embed_windows { Some(&["PuTTY"]) } else { None };
         return Ok(Launch::Process {
@@ -737,7 +756,7 @@ fn launch_putty(e: &Entry, c: &Creds, settings: &Settings, jumps: &[JumpHop]) ->
     }
     args.extend(split_words(&e.extra_args));
     args.push(e.host.trim().into());
-    let child = spawn(&putty, &args)?;
+    let child = spawn_putty(&putty, settings, parent, &args)?;
     crate::secretfile::keep_while_running(child.id(), secrets);
     let embed: Option<&'static [&'static str]> = if settings.embed_windows { Some(&["PuTTY"]) } else { None };
     Ok(Launch::Process { child, label: tf("PuTTY: {0}", &[&(user_host(&c.user, &e.host))]) + note(old_putty), embed })

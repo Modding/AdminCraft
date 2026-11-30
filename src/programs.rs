@@ -28,7 +28,8 @@ pub const PROGRAMS: &[ProgDef] = &[
         key: "putty",
         label: "PuTTY",
         purpose: "SSH/Telnet in tab",
-        names: &["putty"],
+        // PuTTYNG first: it puts itself into the tab (embed::is_puttyng)
+        names: &["PuTTYNG", "putty"],
         known: &[r"C:\Program Files\PuTTY\putty.exe", r"C:\Program Files (x86)\PuTTY\putty.exe"],
     },
     ProgDef {

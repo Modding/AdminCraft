@@ -362,6 +362,27 @@ first, run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warni
     (`embed::Frame`, `Embedded::clip`), again after every move. Tried live with PuTTY 0.85: one
     hide when it is taken in, then none; the keyboard stays in PuTTY; no title bar in the tab.
     *To try:* *As own window* (the frame must show again) and a screen with another scale.
+16. *fixed* · **PuTTYNG: PuTTY that puts itself into the tab.** PuTTYNG (PuTTY with patches for embedding,
+    MIT like PuTTY, <https://github.com/mRemoteNG/PuTTYNG/releases>) takes `-hwndparent <window>`
+    and creates its window as a child of that window, without frame, and never puts a frame back.
+    No taking in afterwards, no region, no flash of its own window at the start. When the PuTTY
+    found is a PuTTYNG (its version's internal name says so), or a `PuTTYNG.exe` lies in the
+    programs folder, start it with our window as parent and find its window among our child
+    windows. Plain PuTTY keeps working as now. The system check names PuTTYNG with the link to its
+    releases page (no download from inside AdminCraft; nothing of it is shipped with AdminCraft).
+    Done: `launch::spawn_putty` adds `-hwndparent`, `embed::is_puttyng` / `puts_itself_in` tell it
+    from PuTTY, `Embedded::try_attach` looks among our child windows first. PuTTYNG keeps its
+    window without the child style (its own focus handling needs that), so it gets the keyboard
+    by `SetForegroundWindow` instead of `SetFocus`, its thin border is cut off like PuTTY's frame,
+    and *As own window* is not offered for it. Our window handle is known from the start now, so
+    `--open connect:` and a restored session can use it too. Tried live with PuTTYNG 0.85 (also
+    renamed): no window of its own shows, nothing is hidden or taken in, the keyboard is in
+    PuTTYNG once it is in the tab. *To try:* clicking between PuTTYNG and AdminCraft, switching
+    tabs and menus, Alt+Tab back to AdminCraft, a real SSH login with password (`-pwfile`).
+17. **Plain PuTTY: hide it before it is placed.** Plain PuTTY shows its own window at its own
+    place first and takes the foreground, then it is put into the tab. Starting it hidden would
+    need `CommandExt::show_window`, which is not stable Rust yet. Instead: hide the window as soon
+    as it is found, take it in, place it, then show it (`Embedded::try_attach`).
 18. *fixed* · **House rules: the `craft-agents` block (RFC-0072).** The shared check now fails
     the two `craft-house-rules` blocks: "replace them with the craft-agents block
     (house_rules.py write-agents)". `AGENTS.md` carries `standards/app-agents.md` instead, built

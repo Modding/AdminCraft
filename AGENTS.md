@@ -112,7 +112,7 @@ An admin tool that dies takes every open session with it. This outranks feature 
 - **`unsafe` — the named exceptions.** `unsafe_code` is denied for the crate. Three modules talk
   to the Windows API, where no safe wrapper exists, and allow it for the whole file; every block
   says why it is sound:
-  - `src/embed.rs` — placing other programs' windows into tabs, focus, tab screenshots;
+  - `src/embed.rs` — placing other programs' windows into tabs, focus, tab screenshots, telling PuTTYNG from PuTTY (version information);
   - `src/wincred.rs` — the Credential Manager entry for the Remote Desktop login;
   - `src/winconsole.rs` — attaching the release build to the terminal it was started from, the
     OEM code page of console programs.
@@ -126,7 +126,7 @@ An admin tool that dies takes every open session with it. This outranks feature 
 | `src/app.rs` | the window: tree, tabs, properties, dialogs, settings page |
 | `src/model.rs` | connections, settings, the encrypted data file (`Store`), shared/central storage |
 | `src/launch.rs` | how each protocol starts (terminal tab, embedded program, transfer tab) |
-| `src/embed.rs` | putting other programs' windows into tabs (Windows), focus handling, tab screenshots |
+| `src/embed.rs` | putting other programs' windows into tabs (Windows), focus handling, tab screenshots, PuTTYNG (puts itself into the tab) |
 | `src/terminal.rs` | PTY terminal (vt100), password auto-typing, multi-input, session logs |
 | `src/transfer.rs` | SFTP/SCP (OpenSSH, PuTTY) and FTP/FTPS (suppaftp + rustls) |
 | `src/netscan.rs` | IP range scanner, saved baselines, differences |

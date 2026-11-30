@@ -86,6 +86,8 @@ Right-click a folder » **Open all connections in the folder** opens them all at
 tab. Click into them to type. **As own window** detaches one again, **Focus** gives it the keyboard.
 On Linux and macOS these programs run in their own windows and the tab shows their state.
 
+**PuTTYNG** is a PuTTY made for embedding (from the mRemoteNG project). When the PuTTY that AdminCraft finds is a PuTTYNG, it puts itself straight into the tab: no frame, no flash of its own window, no flicker. The system check and Settings » *Programs* link to its download page; put `PuTTYNG.exe` into the programs folder or enter its path for PuTTY. AdminCraft downloads nothing by itself. A PuTTYNG window stays in its tab (no **As own window**).
+
 **The terminal tab** understands colours and full-screen programs (top, htop, mc, vim). Its toolbar has
 **Reconnect**, **Commands** (saved commands), **Copy text**, **Send password** and **Ctrl+C**.
 
