@@ -86,6 +86,8 @@ Clic droit sur un dossier » **Ouvrir toutes les connexions du dossier** les ouv
 l'onglet. Cliquez dedans pour taper. **Fenêtre séparée** en détache une à nouveau, **Focus** lui donne le clavier.
 Sous Linux et macOS, ces programmes s'ouvrent dans leurs propres fenêtres et l'onglet affiche leur état.
 
+**PuTTYNG** est un PuTTY conçu pour l’intégration (du projet mRemoteNG). Quand le PuTTY trouvé par AdminCraft est un PuTTYNG, il se place directement dans l’onglet : sans cadre, sans apparition de sa propre fenêtre, sans scintillement. La vérification du système et Paramètres » *Programmes* renvoient à sa page de téléchargement ; mettez `PuTTYNG.exe` dans le dossier des programmes ou indiquez son chemin pour PuTTY. AdminCraft ne télécharge rien lui-même. Une fenêtre PuTTYNG reste dans son onglet (pas de **Fenêtre séparée**).
+
 **L'onglet terminal** comprend les couleurs et les programmes plein écran (top, htop, mc, vim). Sa barre d'outils propose
 **Reconnecter**, **Commandes** (commandes enregistrées), **Copier le texte**, **Envoyer le mot de passe** et **Ctrl+C**.
 

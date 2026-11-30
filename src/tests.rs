@@ -863,6 +863,40 @@ fn embedded_window_that_frees_itself_is_noticed() {
 }
 
 #[test]
+fn puttyng_gets_our_window_as_parent() {
+    use crate::embed::is_puttyng;
+    use crate::launch::hwndparent_args;
+    use std::path::Path;
+    // told by the internal name of its version information, or by the file name
+    assert!(is_puttyng(Some("PuTTYNG"), Path::new(r"C:\x\renamed.exe")));
+    assert!(is_puttyng(None, Path::new(r"C:\Tools\PuTTYNG.exe")));
+    assert!(is_puttyng(None, Path::new(r"C:\Tools\puttyng.EXE")));
+    assert!(!is_puttyng(Some("PuTTY"), Path::new(r"C:\Tools\putty.exe")));
+    assert!(!is_puttyng(None, Path::new(r"C:\Tools\putty.exe")));
+    // only a PuTTYNG that is to go into a tab, and only with our window known
+    assert_eq!(hwndparent_args(true, true, Some(0x1234)), vec!["-hwndparent".to_string(), "4660".to_string()]);
+    assert!(hwndparent_args(false, true, Some(0x1234)).is_empty(), "plain PuTTY doesn't know the option");
+    assert!(hwndparent_args(true, false, Some(0x1234)).is_empty(), "windows in tabs switched off");
+    assert!(hwndparent_args(true, true, None).is_empty(), "no window of ours yet");
+}
+
+#[cfg(windows)]
+#[test]
+fn puttyng_is_preferred_in_the_programs_folder() {
+    let dir = std::env::temp_dir().join(format!("admincraft-puttyng-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("putty.exe"), b"").unwrap();
+    let mut settings = crate::model::Settings::default();
+    settings.programs.insert("putty".into(), dir.display().to_string());
+    let plain = crate::programs::find("putty", &settings).unwrap();
+    assert!(plain.ends_with("putty.exe"));
+    std::fs::write(dir.join("PuTTYNG.exe"), b"").unwrap();
+    let ng = crate::programs::find("putty", &settings).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(ng.ends_with("PuTTYNG.exe"), "{}", ng.display());
+}
+
+#[test]
 fn frame_of_an_embedded_window_lies_outside_the_tab() {
     use crate::embed::{Frame, PxRect};
     // PuTTY 0.85 at 100 %: the client area starts 8 px right and 31 px down (title bar)
@@ -1125,7 +1159,7 @@ fn host_or_user_can_not_become_an_option() {
     let c = Creds { user: "root".into(), ..Default::default() };
     for (protocol, host) in [(Protocol::Ssh, "-oProxyCommand=calc"), (Protocol::Rdp, "h\r\nusername:s:evil"), (Protocol::Telnet, "-l")] {
         let e = Entry { host: host.into(), protocol, ..Default::default() };
-        assert!(launch(&e, &c, &settings, &[], (0, 0)).is_err(), "{protocol:?}");
+        assert!(launch(&e, &c, &settings, &[], (0, 0), None).is_err(), "{protocol:?}");
     }
     // file transfer: target and jump hosts
     let mut ep = review_endpoint(crate::transfer::Kind::Sftp, review_hop("db", "root", ""));

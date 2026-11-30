@@ -905,3 +905,5 @@ The file asks for {0} key derivation rounds (KdfIterations); AdminCraft accepts 
 The WebDAV password doesn't open with this master password (was it changed on another computer?). Enter it again in Settings » Storage location. = La password WebDAV non si apre con questa password principale (è stata cambiata su un altro computer?). Inseriscila di nuovo in Impostazioni » Posizione di archiviazione.
 empty = the one from the settings => vuoto = quello delle impostazioni
 Only for this connection, e.g. firefox.exe for a device whose page needs another browser. = Solo per questa connessione, ad es. firefox.exe per un dispositivo la cui pagina richiede un altro browser.
+PuTTYNG, a PuTTY made for embedding, puts itself into the tab: no frame, no flicker. = PuTTYNG, un PuTTY pensato per l'integrazione, si inserisce da solo nella scheda: niente cornice, niente sfarfallio.
+Download PuTTYNG = Scarica PuTTYNG

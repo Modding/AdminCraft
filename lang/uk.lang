@@ -905,3 +905,5 @@ The file asks for {0} key derivation rounds (KdfIterations); AdminCraft accepts 
 The WebDAV password doesn't open with this master password (was it changed on another computer?). Enter it again in Settings » Storage location. = Пароль WebDAV не відкривається цим майстер-паролем (його змінили на іншому комп'ютері?). Введіть його знову в Налаштування » Місце зберігання.
 empty = the one from the settings => порожньо = той, що в налаштуваннях
 Only for this connection, e.g. firefox.exe for a device whose page needs another browser. = Лише для цього підключення, напр. firefox.exe для пристрою, сторінці якого потрібен інший браузер.
+PuTTYNG, a PuTTY made for embedding, puts itself into the tab: no frame, no flicker. = PuTTYNG, PuTTY для вбудовування, сам розміщується у вкладці: без рамки, без мерехтіння.
+Download PuTTYNG = Завантажити PuTTYNG

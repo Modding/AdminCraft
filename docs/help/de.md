@@ -86,6 +86,8 @@ Rechtsklick auf einen Ordner » **Alle Verbindungen im Ordner öffnen** öffnet 
 Tab gesetzt. Zum Tippen hineinklicken. **Als eigenes Fenster** löst eines wieder heraus, **Fokus** gibt ihm die Tastatur.
 Unter Linux und macOS laufen diese Programme in eigenen Fenstern, und der Tab zeigt ihren Zustand.
 
+**PuTTYNG** ist ein PuTTY zum Einbetten (aus dem mRemoteNG-Projekt). Ist das PuTTY, das AdminCraft findet, ein PuTTYNG, setzt es sich direkt in den Tab: kein Rahmen, kein kurz sichtbares eigenes Fenster, kein Flackern. Die Systemprüfung und Einstellungen » *Programme* verlinken die Download-Seite; `PuTTYNG.exe` in den Programmordner legen oder als Pfad für PuTTY eintragen. AdminCraft lädt selbst nichts herunter. Ein PuTTYNG-Fenster bleibt in seinem Tab (kein **Als eigenes Fenster**).
+
 **Der Terminal-Tab** versteht Farben und Vollbildprogramme (top, htop, mc, vim). Seine Werkzeugleiste bietet
 **Neu verbinden**, **Befehle** (gespeicherte Befehle), **Text kopieren**, **Passwort senden** und **Strg+C**.
 

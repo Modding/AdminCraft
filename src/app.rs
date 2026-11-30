@@ -511,6 +511,8 @@ pub struct AdminApp {
     dav_msg: Option<(bool, String)>,
     last_remote_poll: f64,
     prog_cache: HashMap<&'static str, Option<(PathBuf, programs::Source)>>,
+    /// The PuTTY found is no PuTTYNG: the system check and the settings link to PuTTYNG.
+    puttyng_hint: bool,
     drag_tab: Option<usize>,
     rename_tab: Option<(u64, String)>,
     /// Screenshot of the active tab requested (taken after this frame is drawn).
@@ -608,7 +610,7 @@ impl AdminApp {
             session_pw: HashMap::new(),
             embed_rect: None,
             last_content: Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 640.0)),
-            parent_hwnd: None,
+            parent_hwnd: embed::parent_handle(cc),
             show_ssh_import: false,
             ssh_import_path: default_ssh_config().display().to_string(),
             ssh_import_msg: None,
@@ -632,6 +634,7 @@ impl AdminApp {
             dav_msg: None,
             last_remote_poll: 0.0,
             prog_cache: HashMap::new(),
+            puttyng_hint: false,
             drag_tab: None,
             rename_tab: None,
             shot_tab: None,
@@ -656,6 +659,10 @@ impl AdminApp {
             settings_cache: None,
             dav_job: None,
         };
+        // known at once, so connections opened at the start (--open, restored session) can go into tabs
+        if let Some(h) = app.parent_hwnd {
+            embed::install_focus_hook(h);
+        }
         app.refresh_programs();
         if let Some(r) = app.store.remote.clone() {
             app.storage_kind = 2;
@@ -1326,7 +1333,7 @@ impl AdminApp {
     /// Starts a connection in the right kind of tab once its login is known.
     fn open_session(&mut self, entry: Entry, creds: Creds, jumps: Vec<JumpHop>, ctx: &egui::Context, now: f64) {
         let px = self.tab_px(ctx);
-        match launch::launch(&entry, &creds, &self.store.data.settings, &jumps, px) {
+        match launch::launch(&entry, &creds, &self.store.data.settings, &jumps, px, self.parent_hwnd) {
             Ok(Launch::Terminal { cmd, preview, passwords, chain }) => {
                 let (term, error) = match Terminal::spawn(cmd, ctx.clone(), passwords, chain) {
                     Ok(mut t) => {
@@ -1471,6 +1478,8 @@ impl AdminApp {
     fn refresh_programs(&mut self) {
         self.system_check = launch::system_check(&self.store.data.settings);
         self.prog_cache = programs::PROGRAMS.iter().map(|p| (p.key, programs::find_with_source(p.key, &self.store.data.settings))).collect();
+        // read once here: telling PuTTYNG from PuTTY opens the file
+        self.puttyng_hint = embed::SUPPORTED && !self.prog_cache.get("putty").cloned().flatten().is_some_and(|(p, _)| embed::puts_itself_in(&p));
     }
 
     fn open_settings(&mut self) {
@@ -3316,10 +3325,11 @@ impl AdminApp {
                 }
             }
             let px = self.tab_px(&ctx);
+            let parent = self.parent_hwnd;
             let settings = self.store.data.settings.clone();
             match &mut self.tabs[active].kind {
                 TabKind::Term(t) => {
-                    match launch::launch(&e, &creds, &settings, &jumps, px) {
+                    match launch::launch(&e, &creds, &settings, &jumps, px, parent) {
                         Ok(Launch::Terminal { cmd, preview, passwords, chain }) => match Terminal::spawn(cmd, ctx.clone(), passwords, chain) {
                             Ok(term) => {
                                 t.term = Some(term);
@@ -3338,7 +3348,7 @@ impl AdminApp {
                 }
                 TabKind::Proc(p) => {
                     stop_proc(p);
-                    match launch::launch(&e, &creds, &settings, &jumps, px) {
+                    match launch::launch(&e, &creds, &settings, &jumps, px, parent) {
                         Ok(Launch::Process { child, label, embed }) => {
                             let pid = child.id();
                             p.want_embed = embed.is_some() && embed::SUPPORTED;
@@ -3601,6 +3611,9 @@ impl AdminApp {
                             ui.end_row();
                         }
                     });
+                    if self.puttyng_hint {
+                        puttyng_hint(ui);
+                    }
                     if ui.link(tr("Open programs folder")).clicked() {
                         acts.push(StartAct::Tools);
                     }
@@ -4224,6 +4237,9 @@ impl AdminApp {
             }
         });
         self.store.data.settings.programs.retain(|_, v| !v.trim().is_empty());
+        if self.puttyng_hint {
+            puttyng_hint(ui);
+        }
         if ui.button(tr("Search again")).on_hover_text(tr("After programs were put into the folder")).clicked() {
             recheck = true;
         }
@@ -4511,7 +4527,7 @@ impl AdminApp {
                 launch::open_folder(dir);
             }
             if ui.button(tr("Repeat system check")).clicked() {
-                self.system_check = launch::system_check(&self.store.data.settings);
+                self.refresh_programs();
             }
         });
         if changed {
@@ -4990,6 +5006,17 @@ pub(crate) fn crop_image(img: &egui::ColorImage, r: Rect, ppp: f32) -> Option<eg
     Some(egui::ColorImage::new([cw, ch], pixels))
 }
 
+/// Next to PuTTY when the one found is no PuTTYNG: a link to PuTTYNG's releases page. AdminCraft
+/// downloads nothing by itself; the person puts the file into the programs folder.
+fn puttyng_hint(ui: &mut egui::Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(tr("PuTTYNG, a PuTTY made for embedding, puts itself into the tab: no frame, no flicker."));
+        if ui.link(tr("Download PuTTYNG")).on_hover_text(embed::PUTTYNG_RELEASES).clicked() {
+            let _ = launch::open_url(embed::PUTTYNG_RELEASES);
+        }
+    });
+}
+
 /// How soon the window draws again by itself: every 250 ms while an outside program's window
 /// is still being looked for (to put it into its tab), once a second while anything else runs
 /// (to notice ends; output asks for a frame by itself), otherwise not at all.
@@ -5094,7 +5121,10 @@ fn proc_ui(ui: &mut egui::Ui, p: &mut ProcTab, now: f64) -> (Option<(Entry, Cred
                     p.exited = Some(tr("Disconnected.").into());
                 }
                 let attached = p.embed.as_ref().map(|e| e.attached()).unwrap_or(false);
-                if attached && ui.button(tr("As own window")).on_hover_text(tr("Detach the window from the tab")).clicked() {
+                if attached
+                    && p.embed.as_ref().is_some_and(|e| e.can_detach())
+                    && ui.button(tr("As own window")).on_hover_text(tr("Detach the window from the tab")).clicked()
+                {
                     if let Some(em) = &mut p.embed {
                         em.detach();
                     }

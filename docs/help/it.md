@@ -86,6 +86,8 @@ Clic destro su una cartella » **Apri tutte le connessioni nella cartella** le a
 scheda. Fai clic al loro interno per scrivere. **Come finestra separata** ne stacca una, **Focus** le passa la tastiera.
 Su Linux e macOS questi programmi girano in finestre proprie e la scheda mostra il loro stato.
 
+**PuTTYNG** è un PuTTY pensato per l’integrazione (dal progetto mRemoteNG). Se il PuTTY trovato da AdminCraft è un PuTTYNG, si inserisce direttamente nella scheda: niente cornice, niente finestra propria che compare per un attimo, niente sfarfallio. Il controllo di sistema e Impostazioni » *Programmi* rimandano alla sua pagina di download; metti `PuTTYNG.exe` nella cartella dei programmi o indica il suo percorso per PuTTY. AdminCraft non scarica nulla da solo. Una finestra PuTTYNG resta nella sua scheda (niente **Come finestra separata**).
+
 **La scheda terminale** gestisce i colori e i programmi a schermo intero (top, htop, mc, vim). La sua barra degli strumenti ha
 **Riconnetti**, **Comandi** (comandi salvati), **Copia testo**, **Invia password** e **Ctrl+C**.
 
