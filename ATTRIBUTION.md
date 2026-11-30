@@ -18,7 +18,7 @@ target platforms). Each crate keeps its own license; see the crate for the full 
 | Zlib OR Apache-2.0 OR MIT | 8 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 7 |
 | MIT OR Apache-2.0 OR Zlib | 6 |
-| Unlicense OR MIT | 5 |
+| Unlicense OR MIT | 8 |
 | Zlib | 4 |
 | ISC | 3 |
 | BSD-3-Clause | 3 |
@@ -69,7 +69,7 @@ target platforms). Each crate keeps its own license; see the crate for the full 
 | serde | 1.0.229 | MIT OR Apache-2.0 |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 |
-| suppaftp | 12.2.1 | MIT OR Apache-2.0 |
+| suppaftp | 13.0.0 | MIT OR Apache-2.0 |
 | sys-locale | 0.3.2 | MIT OR Apache-2.0 |
 | ureq | 3.5.2 | MIT OR Apache-2.0 |
 | vt100 | 0.18.1 | MIT |
@@ -79,7 +79,7 @@ target platforms). Each crate keeps its own license; see the crate for the full 
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
 | winit | 0.30.13 | Apache-2.0 |
 | x509-parser | 0.18.1 | MIT OR Apache-2.0 |
-| zeroize | 1.9.1 | Apache-2.0 OR MIT |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
 
 ## Licences and the Craft allowlist
 
@@ -111,7 +111,7 @@ Every asset file in this repository, with author, source and licence.
 
 ## All crates
 
-<details><summary>Show all 509 crates</summary>
+<details><summary>Show all 512 crates</summary>
 
 | Crate | Version | License |
 |---|---|---|
@@ -307,6 +307,9 @@ Every asset file in this repository, with author, source and licence.
 | inout | 0.2.6 | MIT OR Apache-2.0 |
 | itertools | 0.15.0 | MIT OR Apache-2.0 |
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
+| jiff | 1.0.3 | Unlicense OR MIT |
+| jiff-core | 1.0.2 | Unlicense OR MIT |
+| jiff-static | 1.0.3 | Unlicense OR MIT |
 | jni | 0.22.4 | MIT OR Apache-2.0 |
 | jni-macros | 0.22.4 | MIT OR Apache-2.0 |
 | jni-sys | 0.3.1 | MIT OR Apache-2.0 |
@@ -480,7 +483,7 @@ Every asset file in this repository, with author, source and licence.
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 |
 | strict-num | 0.1.1 | MIT |
 | subtle | 2.6.1 | BSD-3-Clause |
-| suppaftp | 12.2.1 | MIT OR Apache-2.0 |
+| suppaftp | 13.0.0 | MIT OR Apache-2.0 |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.10 | MIT OR Apache-2.0 |
 | synstructure | 0.13.2 | MIT |
@@ -614,7 +617,7 @@ Every asset file in this repository, with author, source and licence.
 | zerocopy-derive | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerofrom | 0.1.8 | Unicode-3.0 |
 | zerofrom-derive | 0.1.8 | Unicode-3.0 |
-| zeroize | 1.9.1 | Apache-2.0 OR MIT |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
 | zerotrie | 0.2.5 | Unicode-3.0 |
 | zerovec | 0.11.9 | Unicode-3.0 |
