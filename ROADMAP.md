@@ -355,6 +355,10 @@ first, run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warni
     child window. `Embedded::keep_inside` (`src/embed.rs`) counts that as a window that freed
     itself and takes it in again with `SetParent`, which hides and shows it; hiding the focused
     window gives the keyboard to AdminCraft. 191 hide/show pairs in 25 seconds.
+    To do: a frame alone is no reason to take the window in again (only leaving our window,
+    losing the child style or becoming a pop-up are). PuTTY's frame can't be taken away for good
+    (0.62 and 0.85 both put it back at once), so hide it instead: place the window larger by its
+    frame and cut the frame off with a window region (`SetWindowRgn`), again after every move.
 
 Done and to be tried against real servers: the Remote Desktop login through the Credential
 Manager (`src/wincred.rs`) — log in to a real host with *Pass the login automatically* and check
