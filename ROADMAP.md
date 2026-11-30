@@ -362,6 +362,14 @@ first, run `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warni
     (`embed::Frame`, `Embedded::clip`), again after every move. Tried live with PuTTY 0.85: one
     hide when it is taken in, then none; the keyboard stays in PuTTY; no title bar in the tab.
     *To try:* *As own window* (the frame must show again) and a screen with another scale.
+18. *fixed* · **House rules: the `craft-agents` block (RFC-0072).** The shared check now fails
+    the two `craft-house-rules` blocks: "replace them with the craft-agents block
+    (house_rules.py write-agents)". `AGENTS.md` carries `standards/app-agents.md` instead, built
+    as `write-agents` builds it (no Python on the machine it was made on; CI checks it). Still to
+    settle with the maintainer, where the shared rules and this repository differ: rule 16
+    (feature pull requests add English only, translations go to storytold/craft-i18n), while here
+    every built-in language file gets each text and a test checks that; rule 28 (tests assert
+    relations, not values we chose).
 
 Done and to be tried against real servers: the Remote Desktop login through the Credential
 Manager (`src/wincred.rs`) — log in to a real host with *Pass the login automatically* and check
