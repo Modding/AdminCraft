@@ -12,6 +12,7 @@ Portabler Verbindungs-Manager für Windows, Linux und macOS – ähnlich mRemote
   gespeicherte Passwörter werden bei der Abfrage automatisch eingegeben
 * **Programmfenster im Tab (Windows):** Remotedesktop (mstsc, automatische Anmeldung),
   PuTTY und VNC-Viewer werden in den Tab eingebettet; „Als eigenes Fenster“ löst sie wieder.
+  PuTTYNG, ein PuTTY zum Einbetten, setzt sich selbst in den Tab: kein Rahmen, kein Flackern.
   Linux/macOS: eigenes Fenster, der Tab zeigt Status und „Trennen“.
 * **SSH-Programm wählbar:** eingebautes Terminal, PuTTY (im Tab) oder OpenSSH in eigenem Terminalfenster
 * **Jump-Host:** am Server einen anderen SSH-Server als Sprungserver wählen –
@@ -95,7 +96,11 @@ Das Gleiche gilt für das gespeicherte WebDAV-Passwort.
 ## Versionen und Releases
 
 Versionen nach Semantic Versioning (`0.x.y`) wie bei den anderen Craft-Apps. Fertige Programme für Windows
-(portabel), Linux und macOS gibt es unter [Releases](https://github.com/Modding/AdminCraft/releases) mit `SHA256SUMS.txt`. Wie ein Release
+(portabel), Linux und macOS gibt es unter [Releases](https://github.com/Modding/AdminCraft/releases) mit `SHA256SUMS.txt`.
+Das Linux-Programm braucht glibc 2.35 oder neuer (Ubuntu 22.04, Debian 12, Mint 21, Fedora 36 und neuer).
+**macOS:** Das Programm ist noch nicht signiert, macOS blockiert es deshalb nach dem Download. Einmal im
+entpackten Ordner erlauben: `xattr -d com.apple.quarantine admincraft` (oder Rechtsklick » *Öffnen*, dann
+*Systemeinstellungen » Datenschutz & Sicherheit » Trotzdem öffnen*). Wie ein Release
 entsteht: [AGENTS.md](../AGENTS.md#versions-and-releases). Was getestet ist und was noch kommt:
 [ROADMAP.md](../ROADMAP.md).
 
