@@ -16,9 +16,9 @@ argon2 = "0.6.0"
 base64 = "0.23.1"
 # All date/time conversion goes through chrono (no hand-written calendar code; AGENTS.md).
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "glow", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "glow", "wayland", "x11"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-keepass = { version = "0.17.0", features = ["save_kdbx4"] }
+keepass = { version = "0.18.7", features = ["save_kdbx4"] }
 pbkdf2 = { version = "0.13.0", features = ["hmac"] }
 portable-pty = "0.9.0"
 quick-xml = "0.42.0"
@@ -48,7 +48,7 @@ craft-ber = { git = "https://github.com/storytold/craft-libs", rev = "d7c9632bfb
 winit = "0.30"
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_Security_Credentials", "Win32_Storage_Xps", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_Security_Credentials", "Win32_Storage_Xps", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_Storage_FileSystem"] }
 
 [build-dependencies]
 embed-resource = "3.0.12"
